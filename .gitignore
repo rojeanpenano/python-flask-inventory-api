@@ -1,0 +1,7 @@
+__pycache__/
+.python_packages/
+venv/
+*.pyc
+local.settings.json
+.env
+notes.txt
