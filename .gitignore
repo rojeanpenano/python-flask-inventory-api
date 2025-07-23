@@ -5,3 +5,4 @@ venv/
 local.settings.json
 .env
 notes.txt
+.env
