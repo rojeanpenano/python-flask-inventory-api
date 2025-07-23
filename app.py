@@ -1,5 +1,7 @@
 import uuid
 import os
+import random
+import string
 from flask import Flask, request, jsonify
 from azure.cosmos import CosmosClient, PartitionKey
 from dotenv import load_dotenv
@@ -19,19 +21,23 @@ container = db.get_container_client(COSMOS_CONTAINER_NAME)
 # Flask App
 app = Flask(__name__)
 
-# Function to find item and its category
-def get_item_and_category(item_id):
+# Generate 8-char UPPERCASE alphanumeric string
+def generate_code(length=8):
+    return ''.join(random.choices(string.ascii_uppercase + string.digits, k=length))
+
+# Function to find item and its partition key
+def get_item_and_code(item_id):
     query = f"SELECT * FROM c WHERE c.id = '{item_id}'"
     items = list(container.query_items(query=query, enable_cross_partition_query=True))
 
     if not items:
         raise Exception(f"Item with id {item_id} not found...")
-    
+
     item = items[0]
-    if "category" not in item:
-        raise Exception("Missing 'category' field...")
-    
-    return item, item["category"]
+    if "Code" not in item:
+        raise Exception("Missing 'Code' field...")
+
+    return item, item["Code"]
 
 
 # ----- ROUTES ------
@@ -55,7 +61,8 @@ def create_item():
             "name": data.get("name"),
             "price": data.get("price"),
             "quantity": data.get("quantity"),
-            "category": data.get("category")
+            "category": data.get("category"),
+            "Code": generate_code()
         }
         container.create_item(body=new_item)
         return jsonify(new_item), 201
@@ -66,12 +73,9 @@ def create_item():
 @app.route('/api/items/<string:item_id>', methods=['DELETE'])
 def delete_item(item_id):
     try:
-        item, partition_key = get_item_and_category(item_id)
-        print(f"[DEBUG] Deleting item: id={item['id']} | category={partition_key} ({type(partition_key)})")
-        
-        container.delete_item(item=item['id'], partition_key=partition_key)
-        
-        return jsonify({"message": f"Item {item_id} deleted."}), 200
+        item, code = get_item_and_code(item_id)
+        container.delete_item(item=item['id'], partition_key=code)
+        return jsonify({"message": f"Item '{item['name']}' deleted."}), 200
     except Exception as e:
         print(f"[ERROR] Failed to delete item {item_id}: {str(e)}")
         return jsonify({"error": str(e)}), 500
@@ -81,14 +85,16 @@ def delete_item(item_id):
 def put_item(item_id):
     try:
         data = request.get_json()
+        existing_item, code = get_item_and_code(item_id)
         updated_item = {
             "id": item_id,
             "name": data["name"],
             "price": data["price"],
             "quantity": data["quantity"],
-            "category": data["category"]
+            "category": data["category"],
+            "Code": code  # Reuse partition key
         }
-        container.replace_item(item_id, updated_item, updated_item["category"])
+        container.replace_item(item_id, updated_item, code)
         return jsonify({"message": "Item updated", "item": updated_item}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -98,11 +104,11 @@ def put_item(item_id):
 def patch_item(item_id):
     try:
         patch_data = request.get_json()
-        item, category = get_item_and_category(item_id)
+        item, code = get_item_and_code(item_id)
         for key, value in patch_data.items():
             item[key] = value
         item["id"] = item_id
-        updated = container.replace_item(item_id, item, category)
+        updated = container.replace_item(item_id, item, code)
         return jsonify({"message": "Item updated", "item": updated}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
