@@ -1,4 +1,5 @@
 flask==3.0.3
-azure-functions==1.13.0
+azure-functions==1.23.0
 azure-cosmos==4.9.0
+azure-storage-blob==12.26.0
 python-dotenv==1.0.1

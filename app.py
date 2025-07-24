@@ -4,7 +4,9 @@ import random
 import string
 from flask import Flask, request, jsonify
 from azure.cosmos import CosmosClient, PartitionKey
+from azure.storage.blob import BlobServiceClient
 from dotenv import load_dotenv
+from werkzeug.utils import secure_filename
 
 # Load environment variables from .env file
 load_dotenv()
@@ -17,6 +19,24 @@ COSMOS_CONTAINER_NAME = os.getenv("COSMOS_CONTAINER_NAME")
 client = CosmosClient.from_connection_string(COSMOS_CONN_STRING)
 db = client.get_database_client(COSMOS_DB_NAME)
 container = db.get_container_client(COSMOS_CONTAINER_NAME)
+
+# Blob Storage Setup
+BLOB_CONN_STRING = os.getenv("BLOB_CONN_STRING")
+BLOB_CONTAINER_NAME = os.getenv("BLOB_CONTAINER_NAME")
+
+blob_service_client = BlobServiceClient.from_connection_string(BLOB_CONN_STRING)
+try:
+    blob_container_client = blob_service_client.get_container_client(BLOB_CONTAINER_NAME)
+    if not blob_container_client.exists():
+        print(f"[INFO] Container '{BLOB_CONTAINER_NAME}' does not exist. Creating...")
+        blob_service_client.create_container(BLOB_CONTAINER_NAME)
+        print(f"[SUCCESS] Container '{BLOB_CONTAINER_NAME}' created.")
+    else:
+        print(f"[INFO] Container '{BLOB_CONTAINER_NAME}' already exists.")
+except Exception as e:
+    print("[CONTAINER ERROR]", str(e))
+    raise
+
 
 # Flask App
 app = Flask(__name__)
@@ -40,7 +60,7 @@ def get_item_and_code(item_id):
     return item, item["Code"]
 
 
-# ----- ROUTES ------
+# ----- ITEM ROUTES ------
 
 # GET route - read all items (from Cosmos DB)
 @app.route('/api/items', methods=['GET'])
@@ -92,7 +112,7 @@ def put_item(item_id):
             "price": data["price"],
             "quantity": data["quantity"],
             "category": data["category"],
-            "Code": code  # Reuse partition key
+            "Code": code
         }
         container.replace_item(item_id, updated_item, code)
         return jsonify({"message": "Item updated", "item": updated_item}), 200
@@ -112,6 +132,32 @@ def patch_item(item_id):
         return jsonify({"message": "Item updated", "item": updated}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+    
+
+# ----- IMAGE ROUTES -----
+
+# POST route - upload image
+@app.route('/api/upload-image', methods=['POST'])
+def upload_image():
+    try:
+        if 'file' not in request.files:
+            return jsonify({"error": "No file part in request"}), 400
+
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({"error": "No file selected"}), 400
+
+        safe_filename = secure_filename(file.filename)
+
+        blob_client = blob_container_client.get_blob_client(safe_filename)
+        blob_client.upload_blob(file.stream, overwrite=True)
+
+        image_url = blob_client.url
+        return jsonify({"message": "Upload successful", "url": image_url}), 201
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 
 # Run the app
 if __name__ == '__main__':
