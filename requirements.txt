@@ -3,3 +3,4 @@ azure-functions==1.23.0
 azure-cosmos==4.9.0
 azure-storage-blob==12.26.0
 python-dotenv==1.0.1
+pydantic==1.10.2
