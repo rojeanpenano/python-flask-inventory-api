@@ -1,7 +1,7 @@
 import uuid
 import time
 from flask import Blueprint, request, jsonify
-from utils.helpers import get_container, generate_code, get_item_and_code
+from utils.helpers import get_container, generate_code, get_item_and_code, item_name_exists
 from models import ItemModel, ItemPatchModel
 from pydantic import ValidationError
 
@@ -24,10 +24,17 @@ def get_items():
 @item_bp.route('', methods=['POST'])
 def create_item():
     try:
-        # 1. Validate input using Pydantic
+        # 1. Connect to container
+        container = get_container("Inventory")
+        
+        # 2. Validate input using Pydantic
         validated = ItemModel(**request.get_json())
 
-        # 2. Prepare new item
+        # 3. Check for duplicate name
+        if item_name_exists(container, validated.name):
+            return jsonify({"error": f"Item with name '{validated.name}' already exists."}), 400
+
+        # 4. Prepare new item
         new_item = {
             "id": str(uuid.uuid4()),
             "Code": generate_code(),
@@ -38,8 +45,7 @@ def create_item():
             "category": validated.category
         }
 
-        # 3. Insert into Cosmos DB
-        container = get_container("Inventory")
+        # 4. Insert into Cosmos DB
         container.create_item(body=new_item)
         
         return jsonify(new_item), 201

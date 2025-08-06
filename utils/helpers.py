@@ -43,3 +43,23 @@ def get_supplier_and_name(container, supplier_id):
         raise Exception("Missing 'Name' field.")
 
     return item, item["Name"]
+
+# Function to find item by name
+def get_item_by_name(container, name):
+    query = f"SELECT * FROM c WHERE c.name = '{name}'"
+    results = list(container.query_items(query=query, enable_cross_partition_query=True))
+
+    if not results:
+        raise Exception(F"Item with name '{name}' not found.")
+    
+    item = results[0]
+    if "Code" not in item:
+        raise Exception("Missing 'Code' field.")
+    
+    return item, item["Code"]
+
+# Function to enforce item name uniqueness
+def item_name_exists(container, name):
+    query = f"SELECT * FROM c WHERE c.name = '{name}'"
+    results = list(container.query_items(query=query, enable_cross_partition_query=True))
+    return len(results) > 0
