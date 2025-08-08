@@ -74,3 +74,9 @@ class TransactionModel(BaseModel):
             if method is None:
                 raise ValueError("PaymentMethod is required for Stock Out.")
         return values
+
+class TransactionPatchModel(BaseModel):
+    BuyerName: Optional[constr(min_length=1)] = Field(None, description="Name of the buyer")
+    PaymentMethod: Optional[Literal["Cash", "Card", "GCash", "Maya"]] = Field(None, description="Payment method")
+    Remarks: Optional[str] = Field(None, description="Additional remarks")
+    Status: Optional[Literal["active", "inactive"]] = Field(None, description="Transaction status")
