@@ -205,3 +205,28 @@ def patch_transaction(tx_id):
     
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+    
+# DELETE route - to remove permanently a transaction
+@transaction_bp.route('/<string:tx_id>', methods=['DELETE'])
+def delete_transaction(tx_id):
+    """
+    Hard delete: Does NOT modify item stock (no reversal here, per current scope)
+    """
+    try:
+        container = get_container("Transaction")
+
+        # Find the transaction document by id
+        tx_item = find_document_by_id(container, tx_id)
+        if not tx_item:
+            return jsonify({"error": "Transaction not found."}), 404
+        
+        # Use the partition key /Code from the document
+        partition_key = tx_item["Code"]
+
+        # Hard delete the document
+        container.delete_item(item=tx_id, partition_key=partition_key)
+
+        return jsonify({"message": f"Transaction '{tx_item['Code']}' deleted."}), 200
+    
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
